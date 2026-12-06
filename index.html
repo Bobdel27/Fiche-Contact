@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Carnet de Trafic Radio</title>
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Carnet QSO">
+
+<style>
+
+*{
+    box-sizing:border-box;
+    margin:0;
+    padding:0;
+    font-family:Segoe UI,Arial,sans-serif;
+}
+
+body{
+    background:#2B2B2B;
+    color:white;
+    padding:20px;
+}
+
+.container{
+    max-width:1600px;
+    margin:auto;
+}
+
+h1{
+    text-align:center;
+    margin-bottom:20px;
+    font-size:32px;
+    font-weight:700;
+}
+
+.form-grid{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:12px;
+    margin-bottom:20px;
+}
+
+input{
+    width:100%;
+    background:#E8E8E8;
+    color:#000;
+    border:none;
+    border-radius:14px;
+    padding:14px;
+    font-size:18px;
+    font-weight:700;
+    text-transform:uppercase;
+}
+
+input:focus{
+    outline:none;
+    box-shadow:0 0 8px #4DA3FF;
+}
+
+.actions{
+    display:flex;
+    gap:10px;
+    margin-bottom:20px;
+}
+
+button{
+    border:none;
+    border-radius:14px;
+    padding:14px 22px;
+    color:white;
+    font-size:18px;
+    font-weight:700;
+    cursor:pointer;
+}
+
+.btn-save{
+    background:#1976D2;
+}
+
+.btn-export{
+    background:#2E7D32;
+}
+
+.btn-clear{
+    background:#C62828;
+}
+
+.btn-file{
+    background:#6A1B9A;
+}
+
+.btn-fs{
+    background:#555;
+    margin-left:auto;
+}
+
+body{
+    padding-bottom:300px;
+}
+
+#kb{
+    position:fixed;
+    left:0;
+    right:0;
+    bottom:0;
+    background:#1E1E1E;
+    padding:8px;
+    z-index:1000;
+    user-select:none;
+    -webkit-user-select:none;
+    touch-action:manipulation;
+}
+
+#kb .row{
+    display:flex;
+    gap:6px;
+    margin-bottom:6px;
+    justify-content:center;
+}
+
+#kb button{
+    flex:1;
+    max-width:90px;
+    padding:0;
+    height:48px;
+    font-size:20px;
+    background:#4A4A4A;
+    border-radius:8px;
+}
+
+#kb button:active{
+    background:#1976D2;
+}
+
+#kb button.big{
+    max-width:200px;
+    flex:2;
+}
+
+#kb button.spec{
+    background:#6A4A1E;
+}
+
+#kb button.num{
+    background:#E67E22;
+}
+
+#kb button.enter{
+    background:#2E7D32;
+}
+
+#kb button.del{
+    background:#C62828;
+}
+
+#kb button.num:active,
+#kb button.spec:active,
+#kb button.del:active,
+#kb button.enter:active,
+#kb button.big:active{
+    background:#4DA3FF;
+    color:#000;
+}
+
+table{
+    width:100%;
+    border-collapse:collapse;
+    background:#3A3A3A;
+}
+
+th,td{
+    border:1px solid #555;
+    padding:8px;
+    text-align:center;
+}
+
+th{
+    background:#1E1E1E;
+}
+
+tr:hover{
+    background:#555;
+    cursor:pointer;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>CARNET DE TRAFIC RADIO</h1>
+
+<div class="form-grid">
+
+<input id="date" placeholder="DATE JJ/MM/AA">
+<input id="utc" placeholder="UTC">
+<input id="freq" placeholder="FREQUENCE">
+<input id="call" placeholder="INDICATIF">
+
+<input id="prenom" placeholder="PRENOM">
+<input id="qth" placeholder="QTH">
+<input id="locator" placeholder="LOCATOR">
+<input id="report" placeholder="REPORT">
+
+<input id="myqth" placeholder="MON QTH">
+<input id="mylocator" placeholder="MON LOCATOR">
+<input id="myreport" placeholder="MON REPORT">
+<input id="distance" placeholder="DISTANCE KM" readonly>
+
+</div>
+
+<div class="actions">
+
+<button class="btn-save" onclick="saveQSO()">ENREGISTRER</button>
+
+<button class="btn-export" onclick="exportCSV()">
+EXPORT EXCEL
+</button>
+
+<button class="btn-clear" onclick="clearLog()">
+VIDER CARNET
+</button>
+
+<button class="btn-file" id="btnFile" onclick="choisirFichier()">
+FICHIER AUTO
+</button>
+
+<button class="btn-fs" id="btnFs" onclick="toggleFS()">
+RETOUR
+</button>
+
+</div>
+
+<table>
+
+<thead>
+<tr>
+<th>Date</th>
+<th>UTC</th>
+<th>Fréquence</th>
+<th>Indicatif</th>
+<th>Prénom</th>
+<th>QTH</th>
+<th>Locator</th>
+<th>Report</th>
+<th>Mon QTH</th>
+<th>Mon Locator</th>
+<th>Mon Report</th>
+<th>Distance Km</th>
+</tr>
+</thead>
+
+<tbody id="logBody"></tbody>
+
+</table>
+
+</div>
+
+<div id="kb"></div>
+
+<script>
+
+let editIndex = -1;
+let horlogeActive = true;
+let premiereSaisie = false;
+
+/* HORLOGE UTC */
+
+function updateUTC(){
+
+    if(!horlogeActive) return;
+
+    const now = new Date();
+
+    document.getElementById("date").value =
+        String(now.getUTCDate()).padStart(2,"0") + "/" +
+        String(now.getUTCMonth()+1).padStart(2,"0") + "/" +
+        String(now.getUTCFullYear()).slice(-2);
+
+    document.getElementById("utc").value =
+        String(now.getUTCHours()).padStart(2,"0") + ":" +
+        String(now.getUTCMinutes()).padStart(2,"0") + ":" +
+        String(now.getUTCSeconds()).padStart(2,"0");
+}
+
+updateUTC();
+setInterval(updateUTC,1000);
+
+/* RACCOURCIS */
+
+const date=document.getElementById("date");
+const utc=document.getElementById("utc");
+const freq=document.getElementById("freq");
+const call=document.getElementById("call");
+const prenom=document.getElementById("prenom");
+const qth=document.getElementById("qth");
+const locator=document.getElementById("locator");
+const report=document.getElementById("report");
+const myqth=document.getElementById("myqth");
+const mylocator=document.getElementById("mylocator");
+const myreport=document.getElementById("myreport");
+const distance=document.getElementById("distance");
+
+/* MAJUSCULES */
+
+document.querySelectorAll("input").forEach(champ=>{
+
+    champ.addEventListener("input",e=>{
+
+        e.target.value =
+            e.target.value.toUpperCase();
+
+    });
+
+});
+
+/* GEL DATE/HEURE AU PREMIER CHAMP */
+
+[
+date,
+utc,
+freq,
+call,
+prenom,
+qth,
+locator,
+report,
+myqth,
+mylocator,
+myreport
+
+].forEach(champ=>{
+
+    champ.addEventListener("input",()=>{
+
+        if(!premiereSaisie){
+
+            premiereSaisie=true;
+            horlogeActive=false;
+
+        }
+
+    });
+
+});
+
+/* NAVIGATION PAR ENTREE */
+
+const champs=[...document.querySelectorAll("input")];
+
+champs.forEach((champ,index)=>{
+
+    champ.addEventListener("keydown",e=>{
+
+        if(e.key==="Enter"){
+
+            e.preventDefault();
+
+            if(index < champs.length-1){
+
+                champs[index+1].focus();
+
+            }else{
+
+                saveQSO();
+
+            }
+        }
+    });
+
+});
+
+/* CALCUL MAIDENHEAD */
+
+function maidenToLatLon(locator){
+
+    locator = locator.toUpperCase();
+
+    if(locator.length < 4) return null;
+
+    let lon=(locator.charCodeAt(0)-65)*20-180;
+    let lat=(locator.charCodeAt(1)-65)*10-90;
+
+    lon+=parseInt(locator[2])*2;
+    lat+=parseInt(locator[3]);
+
+    if(locator.length>=6){
+
+        lon+=(locator.charCodeAt(4)-65)*(5/60);
+        lat+=(locator.charCodeAt(5)-65)*(2.5/60);
+
+    }
+
+    if(locator.length>=8){
+
+        lon+=parseInt(locator[6])*(0.5/60);
+        lat+=parseInt(locator[7])*(0.25/60);
+
+    }
+
+    return {lat,lon};
+}
+
+function distanceKM(loc1,loc2){
+
+    const p1=maidenToLatLon(loc1);
+    const p2=maidenToLatLon(loc2);
+
+    if(!p1 || !p2) return "";
+
+    const R=6371;
+
+    const dLat=(p2.lat-p1.lat)*Math.PI/180;
+    const dLon=(p2.lon-p1.lon)*Math.PI/180;
+
+    const a=
+    Math.sin(dLat/2)**2 +
+    Math.cos(p1.lat*Math.PI/180) *
+    Math.cos(p2.lat*Math.PI/180) *
+    Math.sin(dLon/2)**2;
+
+    return Math.round(
+        R*2*Math.atan2(
+            Math.sqrt(a),
+            Math.sqrt(1-a)
+        )
+    );
+}
+
+function updateDistance(){
+
+    distance.value =
+        distanceKM(
+            locator.value,
+            mylocator.value
+        );
+}
+
+locator.addEventListener("input",updateDistance);
+mylocator.addEventListener("input",updateDistance);
+
+/* MEMOIRE */
+
+myqth.value =
+localStorage.getItem("myqth") || "";
+
+mylocator.value =
+localStorage.getItem("mylocator") || "";
+
+/* CARNET */
+
+function getLog(){
+
+    return JSON.parse(
+        localStorage.getItem("qsoLog") || "[]"
+    );
+}
+
+function saveLog(data){
+
+    localStorage.setItem(
+        "qsoLog",
+        JSON.stringify(data)
+    );
+}
+
+function renderTable(){
+
+    const data=getLog();
+
+    logBody.innerHTML="";
+
+    data.forEach((row,index)=>{
+
+        const tr=document.createElement("tr");
+
+        tr.innerHTML=
+            row.map(v=>`<td>${v}</td>`).join("");
+
+        tr.onclick=()=>editRow(index);
+
+        logBody.appendChild(tr);
+
+    });
+}
+
+/* ENREGISTRER */
+
+function saveQSO(){
+
+    localStorage.setItem("myqth",myqth.value);
+    localStorage.setItem("mylocator",mylocator.value);
+
+    const row=[
+
+        date.value,
+        utc.value,
+        freq.value,
+        call.value,
+        prenom.value,
+        qth.value,
+        locator.value,
+        report.value,
+        myqth.value,
+        mylocator.value,
+        myreport.value,
+        distance.value
+
+    ];
+
+    let data=getLog();
+
+    if(editIndex>=0){
+
+        data[editIndex]=row;
+        editIndex=-1;
+
+    }else{
+
+        data.push(row);
+
+    }
+
+    saveLog(data);
+    renderTable();
+    ecrireFichier();
+
+    freq.value="";
+    call.value="";
+    prenom.value="";
+    qth.value="";
+    locator.value="";
+    report.value="";
+    myreport.value="";
+    distance.value="";
+
+    premiereSaisie=false;
+    horlogeActive=true;
+
+    updateUTC();
+
+    freq.focus();
+}
+
+/* MODIFICATION */
+
+function editRow(index){
+
+    const row=getLog()[index];
+
+    const ids=[
+        "date","utc","freq","call",
+        "prenom","qth","locator","report",
+        "myqth","mylocator","myreport","distance"
+    ];
+
+    ids.forEach((id,i)=>{
+
+        document.getElementById(id).value=row[i];
+
+    });
+
+    editIndex=index;
+    horlogeActive=false;
+    premiereSaisie=true;
+}
+
+/* EXPORT CSV */
+
+function exportCSV(){
+
+    const link=document.createElement("a");
+
+    link.href=
+        URL.createObjectURL(xlsxBlob());
+
+    link.download="Carnet_QSO.xlsx";
+
+    link.click();
+}
+
+/* FICHIER EXCEL (.xlsx) AVEC COLONNES A LA BONNE LARGEUR */
+
+const ENTETES=["Date","UTC","Fréquence","Indicatif","Prénom","QTH","Locator","Report","Mon QTH","Mon Locator","Mon Report","Distance Km"];
+const LARGEURS=[10,10,12,12,14,18,11,9,18,12,11,12];
+
+function xmlEsc(s){
+    return String(s).replace(/[<>&"]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;"}[c]));
+}
+
+function colLettre(i){
+    return String.fromCharCode(65+i);
+}
+
+function feuilleXML(){
+
+    let rows="";
+
+    [ENTETES,...getLog()].forEach((row,r)=>{
+
+        rows+='<row r="'+(r+1)+'">';
+
+        row.forEach((v,c)=>{
+            rows+='<c r="'+colLettre(c)+(r+1)+'" t="inlineStr"'+(r===0?' s="1"':'')+'><is><t xml:space="preserve">'+xmlEsc(v)+'</t></is></c>';
+        });
+
+        rows+='</row>';
+    });
+
+    const cols=LARGEURS.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join("");
+
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+cols+'</cols><sheetData>'+rows+'</sheetData></worksheet>';
+}
+
+const CRC_TAB=(()=>{
+    const t=[];
+    for(let n=0;n<256;n++){
+        let c=n;
+        for(let k=0;k<8;k++) c=c&1 ? 0xEDB88320^(c>>>1) : c>>>1;
+        t[n]=c>>>0;
+    }
+    return t;
+})();
+
+function crc32(b){
+    let c=0xFFFFFFFF;
+    for(let i=0;i<b.length;i++) c=CRC_TAB[(c^b[i])&255]^(c>>>8);
+    return (c^0xFFFFFFFF)>>>0;
+}
+
+function zipStore(fichiers){
+
+    const enc=new TextEncoder();
+    const parts=[];
+    const central=[];
+    let offset=0;
+
+    fichiers.forEach(f=>{
+
+        const nom=enc.encode(f.name);
+        const data=enc.encode(f.data);
+        const crc=crc32(data);
+
+        const lh=new DataView(new ArrayBuffer(30));
+        lh.setUint32(0,0x04034b50,true);
+        lh.setUint16(4,20,true);
+        lh.setUint16(6,0x0800,true);
+        lh.setUint16(8,0,true);
+        lh.setUint32(14,crc,true);
+        lh.setUint32(18,data.length,true);
+        lh.setUint32(22,data.length,true);
+        lh.setUint16(26,nom.length,true);
+
+        parts.push(lh.buffer,nom,data);
+
+        const ch=new DataView(new ArrayBuffer(46));
+        ch.setUint32(0,0x02014b50,true);
+        ch.setUint16(4,20,true);
+        ch.setUint16(6,20,true);
+        ch.setUint16(8,0x0800,true);
+        ch.setUint32(16,crc,true);
+        ch.setUint32(20,data.length,true);
+        ch.setUint32(24,data.length,true);
+        ch.setUint16(28,nom.length,true);
+        ch.setUint32(42,offset,true);
+
+        central.push(ch.buffer,nom);
+
+        offset+=30+nom.length+data.length;
+    });
+
+    let tailleCentral=0;
+    central.forEach(p=>{ tailleCentral+=p.byteLength ?? p.length; });
+
+    const fin=new DataView(new ArrayBuffer(22));
+    fin.setUint32(0,0x06054b50,true);
+    fin.setUint16(8,fichiers.length,true);
+    fin.setUint16(10,fichiers.length,true);
+    fin.setUint32(12,tailleCentral,true);
+    fin.setUint32(16,offset,true);
+
+    return new Blob([...parts,...central,fin.buffer],
+        {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
+
+function xlsxBlob(){
+
+    const X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+    const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const R='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    const PR='http://schemas.openxmlformats.org/package/2006/relationships';
+
+    return zipStore([
+        {name:"[Content_Types].xml",data:X+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'},
+        {name:"_rels/.rels",data:X+'<Relationships xmlns="'+PR+'"><Relationship Id="rId1" Type="'+R+'/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+        {name:"xl/workbook.xml",data:X+'<workbook xmlns="'+NS+'" xmlns:r="'+R+'"><sheets><sheet name="Carnet" sheetId="1" r:id="rId1"/></sheets></workbook>'},
+        {name:"xl/_rels/workbook.xml.rels",data:X+'<Relationships xmlns="'+PR+'"><Relationship Id="rId1" Type="'+R+'/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="'+R+'/styles" Target="styles.xml"/></Relationships>'},
+        {name:"xl/styles.xml",data:X+'<styleSheet xmlns="'+NS+'"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'},
+        {name:"xl/worksheets/sheet1.xml",data:feuilleXML()}
+    ]);
+}
+
+/* EFFACEMENT */
+
+function clearLog(){
+
+    if(confirm("EFFACER LE CARNET ?")){
+
+        if(getLog().length>0){
+
+            const n=new Date();
+            const p=x=>String(x).padStart(2,"0");
+
+            const nom="Carnet_QSO_sauvegarde_"+
+                p(n.getDate())+"-"+p(n.getMonth()+1)+"-"+String(n.getFullYear()).slice(-2)+"_"+
+                p(n.getHours())+"h"+p(n.getMinutes())+".xlsx";
+
+            const lien=document.createElement("a");
+            lien.href=URL.createObjectURL(xlsxBlob());
+            lien.download=nom;
+            lien.click();
+        }
+
+        localStorage.removeItem("qsoLog");
+        renderTable();
+        ecrireFichier();
+
+    }
+}
+
+renderTable();
+
+/* CLAVIER AZERTY FIXE */
+
+document.querySelectorAll("input").forEach(i=>{
+    i.setAttribute("inputmode","none");
+    i.setAttribute("autocomplete","off");
+});
+
+let curInput=freq;
+
+champs.forEach(c=>c.addEventListener("focus",()=>{curInput=c;}));
+
+function tapeTouche(k){
+
+    const el=curInput;
+
+    if(k==="ENTREE"){
+
+        const i=champs.indexOf(el);
+
+        if(i < champs.length-1){
+            champs[i+1].focus();
+        }else{
+            saveQSO();
+        }
+        return;
+    }
+
+    if(el.readOnly) return;
+
+    el.focus();
+
+    let s=el.selectionStart ?? el.value.length;
+    let e=el.selectionEnd ?? el.value.length;
+
+    if(k==="DEL"){
+
+        if(s===e && s>0) s--;
+        el.setRangeText("",s,e,"end");
+
+    }else{
+
+        el.setRangeText(k==="ESPACE" ? " " : k,s,e,"end");
+
+    }
+
+    el.dispatchEvent(new Event("input",{bubbles:true}));
+}
+
+const lignes=[
+    ["1","2","3","4","5","6","7","8","9","0"],
+    ["A","Z","E","R","T","Y","U","I","O","P"],
+    ["Q","S","D","F","G","H","J","K","L","M"],
+    ["W","X","C","V","B","N",".",":","/","-"],
+    ["DEL","ESPACE","ENTREE"]
+];
+
+const kb=document.getElementById("kb");
+
+lignes.forEach(l=>{
+
+    const row=document.createElement("div");
+    row.className="row";
+
+    l.forEach(k=>{
+
+        const b=document.createElement("button");
+
+        b.type="button";
+
+        if(k==="ESPACE"){ b.textContent="ESPACE"; b.className="big"; }
+        else if(k==="DEL"){ b.textContent="⌫"; b.className="big del"; }
+        else if(k==="ENTREE"){ b.textContent="ENTRÉE"; b.className="big enter"; }
+        else{
+            b.textContent=k;
+            if("-/:.".includes(k)) b.className="spec";
+            if("0123456789".includes(k)) b.className="num";
+        }
+
+        b.addEventListener("pointerdown",ev=>{
+            ev.preventDefault();
+            tapeTouche(k);
+        });
+
+        row.appendChild(b);
+    });
+
+    kb.appendChild(row);
+});
+
+/* STOCKAGE PERMANENT */
+
+if(navigator.storage && navigator.storage.persist){
+    navigator.storage.persist().catch(()=>{});
+}
+
+/* FICHIER AUTO (Chrome PC) */
+
+let fileHandle=null;
+const btnFile=document.getElementById("btnFile");
+
+if(!window.showSaveFilePicker){
+    btnFile.style.display="none";
+}
+
+function idb(){
+    return new Promise((res,rej)=>{
+        const r=indexedDB.open("carnetdb",1);
+        r.onupgradeneeded=()=>r.result.createObjectStore("h");
+        r.onsuccess=()=>res(r.result);
+        r.onerror=()=>rej();
+    });
+}
+
+async function idbSet(v){
+    const db=await idb();
+    db.transaction("h","readwrite").objectStore("h").put(v,"fh");
+}
+
+async function idbGet(){
+    try{
+        const db=await idb();
+        return await new Promise(res=>{
+            const q=db.transaction("h").objectStore("h").get("fh");
+            q.onsuccess=()=>res(q.result||null);
+            q.onerror=()=>res(null);
+        });
+    }catch(e){
+        return null;
+    }
+}
+
+function csvText(){
+    let csv="DATE;UTC;FREQUENCE;INDICATIF;PRENOM;QTH;LOCATOR;REPORT;MONQTH;MONLOCATOR;MONREPORT;DISTANCE\n";
+    getLog().forEach(row=>{ csv += row.join(";") + "\n"; });
+    return csv;
+}
+
+function majBtnFile(){
+    btnFile.textContent = fileHandle ? "FICHIER : "+fileHandle.name : "FICHIER AUTO";
+}
+
+async function ecrireFichier(){
+
+    if(!fileHandle) return;
+
+    try{
+
+        if(await fileHandle.queryPermission({mode:"readwrite"})!=="granted"){
+            if(await fileHandle.requestPermission({mode:"readwrite"})!=="granted") return;
+        }
+
+        const w=await fileHandle.createWritable();
+        await w.write(fileHandle.name.toLowerCase().endsWith(".csv") ? csvText() : xlsxBlob());
+        await w.close();
+
+    }catch(e){}
+}
+
+async function choisirFichier(){
+
+    try{
+
+        fileHandle=await window.showSaveFilePicker({
+            suggestedName:"Carnet_QSO.xlsx",
+            types:[{description:"Excel",accept:{"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":[".xlsx"]}}]
+        });
+
+        await idbSet(fileHandle);
+        majBtnFile();
+        await ecrireFichier();
+
+    }catch(e){}
+}
+
+idbGet().then(h=>{
+    if(h){
+        fileHandle=h;
+        majBtnFile();
+    }
+});
+
+/* PLEIN ECRAN */
+
+const btnFs=document.getElementById("btnFs");
+
+function isFS(){
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+}
+
+function enterFS(){
+    const el=document.documentElement;
+    const req=el.requestFullscreen || el.webkitRequestFullscreen;
+    if(req && !isFS()){
+        const p=req.call(el);
+        if(p && p.catch) p.catch(()=>{});
+    }
+}
+
+function exitFS(){
+    const ex=document.exitFullscreen || document.webkitExitFullscreen;
+    if(ex && isFS()) ex.call(document);
+}
+
+function toggleFS(){
+    if(isFS()){
+        exitFS();
+    }else{
+        enterFS();
+    }
+}
+
+function majBtnFs(){
+    btnFs.textContent = isFS() ? "RETOUR" : "PLEIN ÉCRAN";
+}
+
+document.addEventListener("fullscreenchange",majBtnFs);
+document.addEventListener("webkitfullscreenchange",majBtnFs);
+
+/* Ouverture : tentative directe, sinon au premier contact (exigence navigateur) */
+
+enterFS();
+
+let fsAuto=true;
+
+function premierGeste(e){
+    if(!fsAuto) return;
+    fsAuto=false;
+    if(!(e.target && e.target.id==="btnFs")) enterFS();
+    ["pointerdown","keydown"].forEach(t=>
+        document.removeEventListener(t,premierGeste,true));
+}
+
+["pointerdown","keydown"].forEach(t=>
+    document.addEventListener(t,premierGeste,true));
+
+majBtnFs();
+
+</script>
+
+</body>
+</html>
